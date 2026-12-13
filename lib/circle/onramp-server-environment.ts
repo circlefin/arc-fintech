@@ -65,7 +65,7 @@ function describe(url: string | undefined): string {
  *
  * Two separate failures, one check:
  *
- * 1. A mismatch fails invisibly. A kit key belongs to one environment, so the
+ * 1. A mismatch fails invisibly. An API key belongs to one environment, so the
  *    widget loads from one environment while the session was minted in the
  *    other, and the two silently ignore each other's messages. Refusing is
  *    louder than debugging that.
