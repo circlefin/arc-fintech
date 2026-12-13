@@ -53,7 +53,7 @@ describe("assertOnrampSandbox", () => {
     expect(() => assertOnrampSandbox()).toThrow(/configured against production/)
   })
 
-  // A kit key belongs to one environment, so a half-switched config mints in
+  // An API key belongs to one environment, so a half-switched config mints in
   // one and loads the widget from the other, and the two silently ignore each
   // other. That has to fail loudly, not at the first confusing symptom.
   it("refuses a sandbox API with a production widget", async () => {

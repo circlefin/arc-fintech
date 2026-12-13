@@ -35,7 +35,7 @@ export const ONRAMP_SENDER_SENTINEL = "fiat-onramp";
  * Inferred from the onramp kit's client-side DEPOSIT_SETTLED envelope (amount,
  * tokenSymbol, transactionHash, etc.) — Circle's server-side onramp webhook
  * contract wasn't available to confirm this against directly. Verify against a
- * real webhook delivery once a kit key is available and adjust if the shape
+ * real webhook delivery once an API key is available and adjust if the shape
  * differs; {@link buildOnrampTransactionRow} rejects anything it can't map
  * rather than guessing, so a mismatch surfaces as a logged rejection instead of
  * a silently wrong row.
