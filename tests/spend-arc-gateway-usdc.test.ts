@@ -16,95 +16,149 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/payout/route";
 
-describe("scripts/spend-arc-gateway-usdc", () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.restoreAllMocks();
-  });
+const depositor = "0x1111111111111111111111111111111111111111";
+const signer = "0x2222222222222222222222222222222222222222";
+const recipient = "0x3333333333333333333333333333333333333333";
+const insert = vi.fn();
+const adapter = { kind: "circle-wallets-adapter" };
+const { createAdapter, unifiedBalance } = vi.hoisted(() => ({
+  createAdapter: vi.fn(),
+  unifiedBalance: {
+    getBalances: vi.fn(),
+    addDelegate: vi.fn(),
+    estimateSpend: vi.fn(),
+    spend: vi.fn(),
+  },
+}));
 
-  it("builds adapter credentials and executes addDelegate -> getBalances -> spend flow", async () => {
-    const addDelegateResult = { state: "added" };
-    const balancesResult = { token: "USDC", totalConfirmedBalance: "4.018088" };
-    const spendResult = { transferId: "transfer-123" };
-    const adapter = { kind: "circle-wallets-adapter" };
+vi.mock("server-only", () => ({}));
+vi.mock("@circle-fin/app-kit", () => ({
+  AppKit: class {
+    unifiedBalance = unifiedBalance;
+  },
+}));
+vi.mock("@circle-fin/adapter-circle-wallets", () => ({
+  createCircleWalletsAdapter: createAdapter,
+}));
+vi.mock("@/lib/circle/developer-controlled-wallets-client", () => ({}));
+vi.mock("@/lib/circle/app-kit-send", () => ({}));
+vi.mock("@/lib/circle/gateway-sdk", () => ({
+  GATEWAY_WALLET_ADDRESS: "0x4444444444444444444444444444444444444444",
+  getUsdcBalance: async () => BigInt(0),
+  PollingTimeoutError: class extends Error {},
+}));
 
-    const addDelegate = vi.fn().mockResolvedValue(addDelegateResult);
-    const getBalances = vi.fn().mockResolvedValue(balancesResult);
-    const spend = vi.fn().mockResolvedValue(spendResult);
-
-    const AppKitMock = vi.fn(function AppKit() {
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
+    from(table: string) {
+      if (table === "wallets") {
+        const data = [
+          { address: depositor, blockchain: "ARC-TESTNET", type: "wallet" },
+          { address: signer, blockchain: "ARC-TESTNET", type: "gateway_signer" },
+        ];
+        return { select: () => ({ eq: async () => ({ data }) }) };
+      }
+      if (table !== "transactions") throw new Error("Unexpected table: " + table);
       return {
-        unifiedBalance: {
-          addDelegate,
-          getBalances,
-          spend,
-        },
+        select() { return this; },
+        eq() { return this; },
+        in: async () => ({ data: [{ sender_address: depositor }] }),
+        insert,
       };
-    });
+    },
+  }),
+}));
 
-    const createCircleWalletsAdapter = vi.fn(() => adapter);
-
-    vi.doMock("@circle-fin/app-kit", () => ({
-      AppKit: AppKitMock,
-    }));
-
-    vi.doMock("@circle-fin/adapter-circle-wallets", () => ({
-      createCircleWalletsAdapter,
-    }));
-
-    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    const scriptModule = await import("../scripts/spend-arc-gateway-usdc.mjs");
-
-    expect(AppKitMock).toHaveBeenCalledTimes(1);
-    expect(createCircleWalletsAdapter).toHaveBeenCalledWith({
-      apiKey: scriptModule.CIRCLE_API_KEY,
-      entitySecret: scriptModule.CIRCLE_ENTITY_SECRET,
-    });
-
-    expect(addDelegate).toHaveBeenCalledTimes(1);
-    expect(getBalances).toHaveBeenCalledTimes(1);
-    expect(spend).toHaveBeenCalledTimes(1);
-
-    const addDelegateInput = addDelegate.mock.calls[0]?.[0];
-    expect(addDelegateInput).toEqual({
-      from: {
-        adapter,
-        address: expect.stringMatching(/^0x[a-fA-F0-9]{40}$/),
-        chain: "Arc_Testnet",
-      },
-      delegateAddress: expect.stringMatching(/^0x[a-fA-F0-9]{40}$/),
-    });
-
-    expect(getBalances).toHaveBeenCalledWith({
-      token: "USDC",
-      sources: { address: addDelegateInput.from.address },
-      networkType: "testnet",
-    });
-
-    expect(spend).toHaveBeenCalledWith({
-      from: {
-        adapter,
-        address: addDelegateInput.delegateAddress,
-        sourceAccount: addDelegateInput.from.address,
-        allocations: [{ amount: "0.002", chain: "Arc_Testnet" }],
-      },
-      to: {
-        chain: "Arc_Testnet",
-        recipientAddress: scriptModule.ARC_RECIPIENT_ADDRESS,
-        useForwarder: true,
-      },
-      token: "USDC",
-      amount: "0.002",
-    });
-
-    expect(consoleLog).toHaveBeenNthCalledWith(1, addDelegateResult);
-    expect(consoleLog).toHaveBeenNthCalledWith(
-      2,
-      JSON.stringify(balancesResult, null, 2)
-    );
-    expect(consoleLog).toHaveBeenNthCalledWith(3, spendResult);
+beforeEach(() => {
+  vi.stubEnv("CIRCLE_API_KEY", "test-api-key");
+  vi.stubEnv("CIRCLE_ENTITY_SECRET", "test-entity-secret");
+  createAdapter.mockReturnValue(adapter);
+  unifiedBalance.getBalances.mockResolvedValue({
+    breakdown: [{
+      depositor,
+      breakdown: [{ chain: "Arc_Testnet", confirmedBalance: "4.018088" }],
+    }],
   });
+  unifiedBalance.spend.mockResolvedValue({ transferId: "transfer-123" });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
+
+function payout(amount: string) {
+  return POST(new NextRequest("https://fintech.example.com/api/payout", {
+    method: "POST",
+    body: JSON.stringify({
+      sourceType: "gateway",
+      destinationChain: "arcTestnet",
+      recipientAddress: recipient,
+      amount,
+    }),
+  }));
+}
+
+it("spends the depositor's Arc USDC through the Gateway signer", async () => {
+  const response = await payout("0.002");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    success: true,
+    txId: "transfer-123",
+    routing: { strategy: "gateway", destinationChain: "arcTestnet" },
+  });
+
+  expect(createAdapter).toHaveBeenCalledWith({
+    apiKey: "test-api-key",
+    entitySecret: "test-entity-secret",
+  });
+  expect(unifiedBalance.getBalances).toHaveBeenCalledExactlyOnceWith({
+    token: "USDC",
+    sources: [{ address: depositor }, { address: signer }],
+    networkType: "testnet",
+    includePending: true,
+  });
+  expect(unifiedBalance.addDelegate).toHaveBeenCalledExactlyOnceWith({
+    from: { adapter, address: depositor, chain: "Arc_Testnet" },
+    delegateAddress: signer,
+    token: "USDC",
+  });
+
+  const payment = {
+    token: "USDC",
+    amount: "0.002",
+    from: [{
+      adapter,
+      address: signer,
+      sourceAccount: depositor,
+      allocations: [{ amount: "0.002", chain: "Arc_Testnet" }],
+    }],
+    to: { chain: "Arc_Testnet", recipientAddress: recipient, useForwarder: true },
+  };
+  expect(unifiedBalance.estimateSpend).toHaveBeenCalledExactlyOnceWith(payment);
+  expect(unifiedBalance.spend).toHaveBeenCalledExactlyOnceWith(payment);
+  expect(unifiedBalance.estimateSpend).toHaveBeenCalledBefore(unifiedBalance.spend);
+  expect(insert).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({
+      sender_address: depositor,
+      recipient_address: recipient,
+      circle_transaction_id: "transfer-123",
+      status: "PENDING",
+    }),
+  ]);
+});
+
+it("stops before delegation or spending when confirmed USDC is insufficient", async () => {
+  const response = await payout("4.018089");
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ error: "Insufficient Gateway balance" });
+  expect(unifiedBalance.addDelegate).not.toHaveBeenCalled();
+  expect(unifiedBalance.estimateSpend).not.toHaveBeenCalled();
+  expect(unifiedBalance.spend).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
 });
