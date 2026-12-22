@@ -54,7 +54,8 @@ const arcRpcUrl = arcRpcKey
 export const arcTestnet = {
   id: 5042002,
   name: 'Arc Testnet',
-  nativeCurrency: { name: 'USD Coin', symbol: 'USDC', decimals: 6 },
+  // Native USDC uses 18 decimals. ERC-20 balanceOf still returns 6-decimal units.
+  nativeCurrency: chains.arcTestnet.nativeCurrency,
   rpcUrls: {
     default: { http: [arcRpcUrl] },
   },
