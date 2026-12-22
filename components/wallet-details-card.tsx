@@ -164,7 +164,7 @@ export function WalletDetailsCard({ wallet }: { wallet: WalletDetails }) {
               />
               <Button variant="outline" className="w-full justify-start" disabled>
                 <IconArrowUpRight className="h-4 w-4 mr-2" />
-                Send Funds (comming soon)
+                Send Funds (coming soon)
               </Button>
             </div>
           </div>
