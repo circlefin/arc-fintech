@@ -43,13 +43,9 @@ import type { Currency } from "@/lib/constants/currency";
 export const GATEWAY_WALLET_ADDRESS = "0x0077777d7EBA4688BDeF3E311b846F25870A19B9";
 export const GATEWAY_MINTER_ADDRESS = "0x0022222ABE238Cc2C7Bb1f21003F0a260052475B";
 
-// Arc Testnet RPC requires an API key. We intentionally do NOT ship a fallback
-// hardcoded key: a missing env var must fail loudly so we don't accidentally
-// commit a shared secret to source control.
-const arcRpcKey = process.env.ARC_TESTNET_RPC_KEY;
-const arcRpcUrl = arcRpcKey
-  ? `https://rpc.testnet.arc.network/${arcRpcKey}`
-  : "https://rpc.testnet.arc.network";
+const arcRpcBase = "https://rpc.testnet.arc.io";
+const arcRpcKey = process.env.ARC_TESTNET_RPC_KEY?.trim();
+const arcRpcUrl = arcRpcKey ? `${arcRpcBase}/${arcRpcKey}` : arcRpcBase;
 
 export const arcTestnet = {
   id: 5042002,
