@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { toast } from "sonner"
 import { shortenAddress } from "@/lib/utils/data-formatters"
+import { formatTimestamp, transactionExportRow } from "@/lib/utils/transaction-export"
 import type { FullTransaction, FullWallet } from "@/lib/balances/types"
 
 type ExportRow = FullWallet | FullTransaction
@@ -45,26 +46,9 @@ function isTransaction(row: ExportRow): row is FullTransaction {
 }
 
 export function ExportButton({ data, filename, type, className }: ExportButtonProps) {
-  const formatTimestamp = (dateString: string | null | undefined) => {
-    if (!dateString) return ""
-    return new Date(dateString).toISOString()
-  }
-
   const prepareDataForExport = () => {
     if (type === "transactions") {
-      return data.filter(isTransaction).map((tx) => ({
-        ID: tx.id,
-        Amount: tx.amount || 0,
-        Currency: "USD",
-        Sender: shortenAddress(tx.sender_address || ""),
-        Recipient: shortenAddress(tx.recipient_address || ""),
-        Status: tx.status || "",
-        Type: tx.type || "",
-        Blockchain: tx.blockchain || "",
-        "Transaction Hash": tx.tx_hash || "",
-        "Created At": formatTimestamp(tx.created_at),
-        "Updated At": formatTimestamp(tx.updated_at),
-      }))
+      return data.filter(isTransaction).map(transactionExportRow)
     } else {
       return data
         .filter((row): row is FullWallet => !isTransaction(row))
